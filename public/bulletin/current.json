@@ -1,24 +1,23 @@
 {
   "title": "This Week's Bulletin",
-  "date": "2026-11-29",
+  "date": "2026-12-06",
   "text": "",
   "banners": [
     {
-      "image": "images/uploads/december-1-2026-1920-x-1080-px-1560-x-450-px-.png",
-      "description": "Giving Tuesday"
+      "image": "images/uploads/original-size-irvingcollege-1560-x-450-px-56.png",
+      "description": "BetterMan"
     },
     {
       "image": "images/uploads/original-size-irvingcollege-1560-x-450-px-13.png",
-      "description": "Wednesday Night Meal",
-      "url": "https://www.irvingcollege.church/meal"
+      "description": "Supper"
     },
     {
-      "image": "images/uploads/next-week-s-serve-team-nursery-preschool-kidsworship-1560-x-450-px-.png",
-      "description": "Next Week’s Team"
+      "image": "images/uploads/next-week-s-serve-team_-nursery-preschool-kidsworship-1560-x-450-px-2.png",
+      "description": "Nursery"
     },
     {
-      "image": "images/uploads/original-size-irvingcollege-1560-x-450-px-.png",
-      "description": "Betterman"
+      "image": "images/uploads/december-1-2026-1920-x-1080-px-1560-x-450-px-3.png",
+      "description": "Giving Tuesday"
     }
   ],
   "announcements": [],
