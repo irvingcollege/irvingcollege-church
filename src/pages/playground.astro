@@ -1,0 +1,156 @@
+---
+import PlaygroundLayout from '../layouts/PlaygroundLayout.astro';
+import terms from '../lib/playground-terms.json';
+---
+<PlaygroundLayout title={terms.title}>
+  <h1>{terms.title}</h1>
+  <div class="panel">
+    {terms.sections.map(section => (
+      <section>
+        <h2>{section.heading}</h2>
+        {section.text && <p>{section.text}</p>}
+        {section.items && <ul>{section.items.map(item => <li>{item}</li>)}</ul>}
+        {section.after && <p><strong>{section.after}</strong></p>}
+      </section>
+    ))}
+  </div>
+  <form id="playground-form" class="panel" method="post" data-version={terms.version}>
+    <h2>Sign the agreement</h2>
+    <p class="muted">The church stores this agreement privately for authorized leaders. The submission date is recorded automatically.</p>
+    <label>Children’s full names <span class="muted">Enter one name per line.</span>
+      <textarea name="children" rows="3" maxlength="800" required></textarea>
+    </label>
+    <div class="fields">
+      <label>Parent or guardian’s full name <input name="guardian" autocomplete="name" maxlength="120" required /></label>
+      <label>Parent or guardian’s phone <input name="guardianPhone" type="tel" autocomplete="tel" maxlength="40" required /></label>
+      <label>Emergency contact’s full name <input name="emergencyContact" maxlength="120" required /></label>
+      <label>Emergency contact’s phone <input name="emergencyPhone" type="tel" maxlength="40" required /></label>
+    </div>
+    <label class="check"><input name="acknowledged" type="checkbox" required /> <span>{terms.acknowledgment}</span></label>
+    <div>
+      <strong id="signature-label">Draw your electronic signature</strong>
+      <p id="signature-help" class="muted">Sign with a finger, stylus, or mouse. Use Clear signature to start over.</p>
+      <canvas id="signature" width="1000" height="350" aria-labelledby="signature-label" aria-describedby="signature-help"></canvas>
+      <button id="clear-signature" class="secondary" type="button">Clear signature</button>
+    </div>
+    <button id="submit-agreement" type="submit" disabled>Submit signed agreement</button>
+    <noscript>Enable JavaScript to draw and submit your electronic signature.</noscript>
+  </form>
+  <p id="submission-status" class="panel" role="status" tabindex="-1" hidden></p>
+</PlaygroundLayout>
+
+<style>
+  section + section { border-top: 1px solid #35475a; margin-top: 22px; padding-top: 18px; }
+  h2 { font-size: 1.25rem; margin: 0; }
+  p, ul { margin: 8px 0 0; }
+  form > p { margin-top: 0; }
+  @media (min-width: 620px) { .fields { grid-template-columns: 1fr 1fr; } }
+  .check { display: flex; align-items: flex-start; gap: 10px; }
+  .check input { flex: none; width: 19px; height: 19px; accent-color: #41cfc1; }
+  canvas { display: block; width: 100%; height: auto; margin: 8px 0; background: white; border-radius: 8px; touch-action: none; cursor: crosshair; }
+</style>
+
+<script>
+  import { agreementRequest } from '../lib/playground-client';
+
+  const form = document.querySelector<HTMLFormElement>('#playground-form')!;
+  const canvas = document.querySelector<HTMLCanvasElement>('#signature')!;
+  const clear = document.querySelector<HTMLButtonElement>('#clear-signature')!;
+  const submit = document.querySelector<HTMLButtonElement>('#submit-agreement')!;
+  const status = document.querySelector<HTMLParagraphElement>('#submission-status')!;
+  const ctx = canvas.getContext('2d');
+  type Point = [number, number];
+  const signature: Point[][] = [];
+  let pointer: number | undefined;
+  let pointCount = 0;
+  let hasLine = false;
+  const submissionId = crypto.randomUUID();
+
+  function pointAt(event: PointerEvent): Point {
+    const rect = canvas.getBoundingClientRect();
+    return [
+      Math.min(canvas.width, Math.max(0, Math.round((event.clientX - rect.left) * canvas.width / rect.width))),
+      Math.min(canvas.height, Math.max(0, Math.round((event.clientY - rect.top) * canvas.height / rect.height))),
+    ];
+  }
+
+  function showStatus(message: string) {
+    status.textContent = message;
+    status.hidden = false;
+    status.focus();
+  }
+
+  if (ctx) {
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#0b1322';
+
+    canvas.addEventListener('pointerdown', event => {
+      if (submit.disabled || pointer !== undefined || event.button !== 0 ||
+          signature.length >= 100 || pointCount >= 2500) return;
+      pointer = event.pointerId;
+      canvas.setPointerCapture(pointer);
+      signature.push([pointAt(event)]);
+      pointCount++;
+    });
+    function draw(event: PointerEvent) {
+      if (pointer !== event.pointerId || pointCount >= 2500) return;
+      const stroke = signature[signature.length - 1];
+      const previous = stroke[stroke.length - 1];
+      const next = pointAt(event);
+      if (previous[0] === next[0] && previous[1] === next[1]) return;
+      ctx!.beginPath();
+      ctx!.moveTo(...previous);
+      ctx!.lineTo(...next);
+      ctx!.stroke();
+      stroke.push(next);
+      pointCount++;
+      hasLine = true;
+    }
+    canvas.addEventListener('pointermove', draw);
+    canvas.addEventListener('pointerup', event => {
+      draw(event);
+      if (pointer === event.pointerId) pointer = undefined;
+    });
+    canvas.addEventListener('lostpointercapture', event => {
+      if (pointer === event.pointerId) pointer = undefined;
+    });
+    clear.addEventListener('click', () => {
+      pointer = undefined;
+      pointCount = 0;
+      hasLine = false;
+      signature.length = 0;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    });
+
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (submit.disabled) return;
+      if (!hasLine) { showStatus('Please draw your electronic signature.'); return; }
+      const fields = new FormData(form);
+      submit.disabled = true;
+      clear.disabled = true;
+      try {
+        await agreementRequest({
+          ...Object.fromEntries(fields),
+          action: 'submit',
+          version: form.dataset.version,
+          acknowledged: fields.has('acknowledged'),
+          signature,
+          submissionId,
+        });
+        form.reset();
+        signature.length = 0;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        form.hidden = true;
+        showStatus('Thank you. Your signed playground agreement was submitted.');
+      } catch (error) {
+        showStatus(error instanceof Error ? error.message : 'Unable to submit. Please try again.');
+      } finally {
+        submit.disabled = false;
+        clear.disabled = false;
+      }
+    });
+    submit.disabled = false;
+  }
+</script>

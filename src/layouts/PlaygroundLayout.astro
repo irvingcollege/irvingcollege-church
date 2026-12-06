@@ -1,0 +1,43 @@
+---
+const { title, admin = false } = Astro.props;
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0b1322" />
+  <meta name="referrer" content="no-referrer" />
+  {admin && <meta name="robots" content="noindex, nofollow" />}
+  <title>{title} | Irving College Baptist Church</title>
+</head>
+<body>
+  <header><div><a href="/app">Irving College Baptist Church</a></div></header>
+  <main><slot /></main>
+</body>
+</html>
+<style is:global>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0b1322; color: #f7fafc; font: 16px/1.55 system-ui, sans-serif; }
+  header { background: #41cfc1; padding: 14px 22px; }
+  header div, main { max-width: 800px; margin: auto; }
+  header a { color: #0b1322; font-weight: 750; text-decoration: none; }
+  main { padding: clamp(22px, 5vw, 48px) 20px 64px; }
+  h1 { font-size: clamp(2rem, 6vw, 3.25rem); line-height: 1.1; margin: 0 0 24px; letter-spacing: -.035em; }
+  h2 { line-height: 1.25; }
+  a { color: #41cfc1; }
+  .panel { border: 1px solid #35475a; border-radius: 14px; background: #111e30; padding: clamp(16px, 4vw, 28px); margin-block: 20px; }
+  .panel > :first-child { margin-top: 0; }
+  form, .fields { display: grid; gap: 16px; }
+  label { display: grid; gap: 5px; font-weight: 650; }
+  input, textarea, button { font: inherit; }
+  input:not([type="checkbox"]), textarea { width: 100%; min-height: 44px; border: 1px solid #72869b; border-radius: 8px; padding: 8px 10px; background: #0b1322; color: inherit; }
+  textarea { resize: vertical; }
+  button { width: fit-content; min-height: 44px; padding: 8px 14px; border: 1px solid #41cfc1; border-radius: 8px; background: #41cfc1; color: #0b1322; font-weight: 700; cursor: pointer; }
+  button.secondary { background: transparent; color: #41cfc1; }
+  button:disabled { opacity: .6; cursor: default; }
+  :focus-visible { outline: 3px solid #41cfc1; outline-offset: 3px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .muted { color: #c4d1dd; }
+  [hidden] { display: none !important; }
+</style>

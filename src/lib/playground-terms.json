@@ -1,0 +1,42 @@
+{
+  "version": "1",
+  "title": "Playground Use & Parental Supervision Agreement",
+  "sections": [
+    {
+      "heading": "Permission to participate",
+      "text": "I give the children listed below permission to use the Irving College Baptist Church playground and participate in playground activities, subject to this agreement."
+    },
+    {
+      "heading": "Who supervises my child?",
+      "text": "Designated church workers supervise only children who are participating in organized children’s ministry activities, and only during the following times:",
+      "items": [
+        "Sunday School: 9:30 AM–10:30 AM",
+        "Sunday Worship: 10:30 AM–11:30 AM",
+        "Wednesday Bible Study: 6:30 PM–7:30 PM"
+      ],
+      "after": "Parents or legal guardians are responsible for supervising their children at all other times, including Wednesday night supper from 5:30 PM–6:30 PM. During the listed hours, parents or legal guardians also supervise any child who is outside the organized children’s ministry activity."
+    },
+    {
+      "heading": "Acknowledgment of risk",
+      "text": "I understand that playground use involves risks, including falls, collisions, and injuries from equipment, surfaces, or weather conditions."
+    },
+    {
+      "heading": "Playground safety rules",
+      "items": [
+        "Use age-appropriate equipment as intended and follow posted rules and the supervising adult’s directions.",
+        "Take turns, keep clear of moving swings and slide exits, and avoid pushing or rough play.",
+        "Stay within the playground area and wear shoes suitable for active play.",
+        "Avoid damaged or unsafe equipment and tell the supervising adult about hazards or injuries."
+      ]
+    },
+    {
+      "heading": "Emergency medical authorization",
+      "text": "If a child listed below needs urgent care, I authorize church representatives to provide appropriate first aid and call emergency medical services. If I cannot be reached promptly, I authorize emergency medical personnel to assess, transport, and treat the child as medically necessary. The church may contact the emergency contact I provide."
+    },
+    {
+      "heading": "Duration",
+      "text": "This agreement takes effect when submitted and stays in effect for one year, unless I revoke it earlier by notifying the church in writing. I will notify the church if my contact or emergency contact information changes."
+    }
+  ],
+  "acknowledgment": "I confirm that I am the parent or legal guardian of the children listed, that I have read and agree to this agreement, and that I intend my drawn signature to serve as my electronic signature."
+}

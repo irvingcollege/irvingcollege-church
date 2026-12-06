@@ -1,0 +1,252 @@
+---
+import PlaygroundLayout from '../layouts/PlaygroundLayout.astro';
+---
+<PlaygroundLayout title="Playground Agreement Administration" admin>
+  <h1 class="screen-only">Playground Agreements</h1>
+  <form id="leader-login" class="panel screen-only" method="post">
+    <label>Leader password <input name="password" type="password" autocomplete="current-password" required /></label>
+    <button type="submit" disabled>Unlock agreements</button>
+    <noscript>Enable JavaScript to access agreements.</noscript>
+  </form>
+  <p id="admin-status" class="screen-only muted" role="status"></p>
+  <section id="leader-tools" class="panel screen-only" aria-label="Signed agreements" hidden>
+    <div class="actions">
+      <button id="refresh" class="secondary" type="button">Refresh agreements</button>
+      <button id="lock" class="secondary" type="button">Lock records</button>
+    </div>
+    <label>Search by parent, child, or parent phone <input id="search" type="search" autocomplete="off" /></label>
+    <p id="result-count" role="status"></p>
+    <ul id="agreements"></ul>
+  </section>
+  <section id="record" class="panel" aria-label="Selected agreement" hidden>
+    <div class="actions screen-only">
+      <button id="print" type="button">Print / Save PDF</button>
+      <button id="download" class="secondary" type="button">Download HTML</button>
+      <button id="close-record" class="secondary" type="button">Close agreement</button>
+    </div>
+    <article id="agreement-document" tabindex="-1"></article>
+  </section>
+</PlaygroundLayout>
+
+<style is:global>
+  #leader-tools label, #agreement-document { margin-top: 16px; }
+  #agreements { list-style: none; margin: 0; padding: 0; }
+  #agreements li + li { border-top: 1px solid #35475a; }
+  #agreements button { width: 100%; text-align: left; border: 0; background: transparent; color: #41cfc1; overflow-wrap: anywhere; }
+  #agreement-document { overflow-wrap: anywhere; }
+  #agreement-document dt { font-weight: 700; }
+  #agreement-document dd { margin: 0 0 7px; }
+  #agreement-document svg { display: block; width: min(100%, 400px); height: auto; background: white; border: 1px solid #72869b; }
+  @media print {
+    body { background: white; color: black; font-size: 11pt; }
+    body > header, .screen-only { display: none !important; }
+    main, #record { max-width: none; padding: 0; margin: 0; border: 0; background: white; }
+    #agreement-document { margin: 0; }
+    #agreement-document h3 { break-after: avoid; }
+    #agreement-document svg { break-inside: avoid; }
+  }
+</style>
+
+<script>
+  import { agreementRequest } from '../lib/playground-client';
+
+  type Summary = { key: string; guardian: string; guardianPhone: string; children: string[]; signedAt: string };
+  type SignedRecord = Omit<Summary, 'key'> & {
+    emergencyContact: string;
+    emergencyPhone: string;
+    signature: [number, number][][];
+    terms: {
+      title: string;
+      version: string;
+      acknowledgment: string;
+      sections: { heading: string; text?: string; items?: string[]; after?: string }[];
+    };
+  };
+
+  const login = document.querySelector<HTMLFormElement>('#leader-login')!;
+  const passwordInput = login.querySelector<HTMLInputElement>('input')!;
+  const unlock = login.querySelector<HTMLButtonElement>('button')!;
+  const tools = document.querySelector<HTMLElement>('#leader-tools')!;
+  const search = document.querySelector<HTMLInputElement>('#search')!;
+  const results = document.querySelector<HTMLUListElement>('#agreements')!;
+  const count = document.querySelector<HTMLElement>('#result-count')!;
+  const status = document.querySelector<HTMLElement>('#admin-status')!;
+  const detail = document.querySelector<HTMLElement>('#record')!;
+  const article = document.querySelector<HTMLElement>('#agreement-document')!;
+  const date = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Chicago' });
+  let password = '';
+  let summaries: Summary[] = [];
+  let activeRequest = 0;
+  let selectedButton: HTMLButtonElement | undefined;
+  let selectedKey = '';
+
+  function element(tag: string, text: string) {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    return node;
+  }
+
+  function clearDetail() {
+    detail.hidden = true;
+    article.replaceChildren();
+    selectedKey = '';
+  }
+
+  function lock() {
+    activeRequest++;
+    password = '';
+    passwordInput.value = '';
+    summaries = [];
+    results.replaceChildren();
+    search.value = '';
+    count.textContent = '';
+    status.textContent = '';
+    selectedButton = undefined;
+    clearDetail();
+    tools.hidden = true;
+    login.hidden = false;
+    unlock.disabled = false;
+  }
+
+  function renderResults() {
+    const query = search.value.trim().toLowerCase();
+    const digits = query.replace(/\D/g, '');
+    const matches = summaries.filter(record =>
+      [record.guardian, ...record.children].some(name => name.toLowerCase().includes(query)) ||
+      (digits && /^[\d+().\s-]+$/.test(query) && record.guardianPhone.replace(/\D/g, '').includes(digits)));
+    count.textContent = matches.length === 1 ? '1 agreement' : `${matches.length} agreements`;
+    results.replaceChildren(...matches.map(record => {
+      const item = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = `${record.guardian} · ${record.children.join(', ')} · ${date.format(new Date(record.signedAt))}`;
+      button.addEventListener('click', () => void viewRecord(record.key, button));
+      item.append(button);
+      return item;
+    }));
+  }
+
+  async function loadRecords(candidate: string) {
+    const request = ++activeRequest;
+    status.textContent = 'Loading agreements…';
+    unlock.disabled = true;
+    try {
+      const { records } = await agreementRequest({ action: 'list', password: candidate });
+      if (request !== activeRequest) return;
+      summaries = records;
+      password = candidate;
+      passwordInput.value = '';
+      renderResults();
+      login.hidden = true;
+      tools.hidden = false;
+      search.focus();
+      status.textContent = '';
+    } catch (error) {
+      if (request !== activeRequest) return;
+      lock();
+      status.textContent = (error as Error).message;
+      passwordInput.focus();
+    } finally {
+      if (request === activeRequest) unlock.disabled = false;
+    }
+  }
+
+  function renderRecord(record: SignedRecord) {
+    const heading = element('h2', record.terms.title);
+    const details = document.createElement('dl');
+    for (const [label, value] of [
+      ['Parent or guardian', record.guardian],
+      ['Children', record.children.join(', ')],
+      ['Parent or guardian phone', record.guardianPhone],
+      ['Emergency contact', record.emergencyContact],
+      ['Emergency contact phone', record.emergencyPhone],
+      ['Submitted (Central time)', date.format(new Date(record.signedAt))],
+      ['Agreement version', record.terms.version],
+    ]) details.append(element('dt', label), element('dd', value));
+
+    const sections = record.terms.sections.map(section => {
+      const block = document.createElement('section');
+      block.append(element('h3', section.heading));
+      if (section.text) block.append(element('p', section.text));
+      if (section.items) {
+        const list = document.createElement('ul');
+        list.append(...section.items.map(item => element('li', item)));
+        block.append(list);
+      }
+      if (section.after) block.append(element('p', section.after));
+      return block;
+    });
+
+    const ns = 'http://www.w3.org/2000/svg';
+    const signature = document.createElementNS(ns, 'svg');
+    signature.setAttribute('xmlns', ns);
+    signature.setAttribute('viewBox', '0 0 1000 350');
+    signature.setAttribute('role', 'img');
+    signature.setAttribute('aria-label', 'Drawn electronic signature');
+    for (const stroke of record.signature) {
+      const line = document.createElementNS(ns, 'polyline');
+      line.setAttribute('points', stroke.map(point => point.join(',')).join(' '));
+      line.setAttribute('fill', 'none');
+      line.setAttribute('stroke', '#0b1322');
+      line.setAttribute('stroke-width', '5');
+      line.setAttribute('stroke-linecap', 'round');
+      line.setAttribute('stroke-linejoin', 'round');
+      signature.append(line);
+    }
+
+    article.replaceChildren(
+      element('p', 'Irving College Baptist Church'),
+      heading, details, ...sections,
+      element('h3', 'Parental acknowledgment'),
+      element('p', record.terms.acknowledgment),
+      element('h3', 'Electronic signature'), signature,
+    );
+  }
+
+  async function viewRecord(key: string, button: HTMLButtonElement) {
+    const request = ++activeRequest;
+    clearDetail();
+    status.textContent = 'Loading signed agreement…';
+    try {
+      const { record } = await agreementRequest({ action: 'view', password, key });
+      if (request !== activeRequest) return;
+      renderRecord(record);
+      selectedKey = key;
+      selectedButton = button;
+      detail.hidden = false;
+      status.textContent = '';
+      article.focus();
+    } catch (error) {
+      if (request !== activeRequest) return;
+      status.textContent = (error as Error).message;
+    }
+  }
+
+  login.addEventListener('submit', event => {
+    event.preventDefault();
+    void loadRecords(passwordInput.value);
+  });
+  search.addEventListener('input', renderResults);
+  document.querySelector('#refresh')!.addEventListener('click', () => void loadRecords(password));
+  document.querySelector('#lock')!.addEventListener('click', () => {
+    lock();
+    passwordInput.focus();
+  });
+  document.querySelector('#close-record')!.addEventListener('click', () => {
+    clearDetail();
+    (selectedButton?.isConnected ? selectedButton : search).focus();
+  });
+  document.querySelector('#print')!.addEventListener('click', () => window.print());
+  document.querySelector('#download')!.addEventListener('click', () => {
+    if (!selectedKey) return;
+    const markup = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Signed Playground Agreement</title><style>body{max-width:48rem;margin:2rem auto;padding:0 1rem;font:16px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}dt{font-weight:700}dd{margin:0 0 .5rem}svg{width:min(100%,400px);border:1px solid #888}h3{break-after:avoid}</style><body>${article.outerHTML}</body></html>`;
+    const url = URL.createObjectURL(new Blob([markup], { type: 'text/html;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `playground-agreement-${selectedKey.slice(0, 12)}.html`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  window.addEventListener('pagehide', lock);
+  unlock.disabled = false;
+</script>
