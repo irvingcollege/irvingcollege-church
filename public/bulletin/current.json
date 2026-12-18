@@ -2,25 +2,12 @@
   "title": "This Week's Bulletin",
   "date": "2026-12-13",
   "text": "",
-  "banners": [
+  "banners": [],
+  "announcements": [
     {
-      "image": "images/uploads/original-size-irvingcollege-1560-x-450-px-13.png",
-      "description": "Breakfast",
-      "url": "https://www.irvingcollege.church/meal"
-    },
-    {
-      "image": "images/uploads/next-week-s-serve-team-nursery-preschool-kidsworship-1560-x-450-px-2.png",
-      "description": "Next Week"
-    },
-    {
-      "image": "images/uploads/original-size-irvingcollege-1560-x-450-px-19.png",
-      "description": "Live It"
-    },
-    {
-      "image": "images/uploads/original-size-irvingcollege-1560-x-450-px-17.png",
-      "description": "Betterman"
+      "image": "images/uploads/2.png",
+      "title": "Next Week's Team"
     }
   ],
-  "announcements": [],
   "pdf": "/bulletin/public/bulletin/files/ads-bathroom-3-copy.pdf"
 }
