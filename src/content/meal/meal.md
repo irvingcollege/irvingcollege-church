@@ -1,7 +1,7 @@
 ---
 showMenu: true
-title: Breakfast
-image: images/uploads/original-size-irvingcollege-1560-x-450-px-14.png
+title: Ham/Turkey Sliders
+image: images/uploads/navy-teal-and-white-recolor-1560-x-450-px-2.png
 menu: We hope you will join us this Wednesday.
 note: ""
 ---
