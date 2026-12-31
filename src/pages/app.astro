@@ -1,6 +1,6 @@
 ---
 import { getCollection, getEntry } from 'astro:content';
-import { loadCalendarEvents } from '../lib/sunday-agenda.mjs';
+import { loadCalendarEvents, publicFeed } from '../lib/sunday-agenda.mjs';
 import sunday from '../content/sunday/current.json';
 import calendarSnapshot from '../content/sunday/calendar-snapshot.json';
 import bulletin from '../../public/bulletin/current.json';
@@ -42,6 +42,21 @@ const banners = (bulletin.banners ?? []).map((banner: { image: string; descripti
   url: bulletinLink(banner.url),
 })).filter(banner => banner.image);
 const calendarEvents = await loadCalendarEvents(sunday.calendarUrl);
+function calendarSubscriptionLinks(value: string) {
+  try {
+    const feed = publicFeed(value);
+    const calendarId = decodeURIComponent(new URL(feed).pathname.split('/')[3]);
+    const cid = Buffer.from(calendarId, 'utf8').toString('base64');
+    return {
+      feed,
+      google: 'https://calendar.google.com/calendar/u/0?cid=' + encodeURIComponent(cid),
+      apple: feed.replace(/^https:/, 'webcal:'),
+    };
+  } catch {
+    return null;
+  }
+}
+const calendarLinks = calendarSubscriptionLinks(sunday.calendarUrl);
 const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Chicago' }).format(new Date());
 const endDate = new Date(today + 'T00:00:00Z');
 endDate.setUTCDate(endDate.getUTCDate() + 42);
@@ -154,15 +169,38 @@ const scriptures = (sunday.scriptures ?? []) as { reference: string; text: strin
       </div>
       {httpsLink(sunday.givingUrl, '') && <p><a href={httpsLink(sunday.givingUrl, '')}>Give with Tithe.ly</a></p>}
     </section>
-    <section id="watch" class="guide-section">
-      <h2>Watch</h2>
-      <div id="sunday-live" hidden>
-        <p role="status"><strong class="live-badge">Live now</strong></p>
-        <div id="sunday-live-player"></div>
-      </div>
-      <h3 id="archive-title">Latest Sermon</h3>
-      <p id="archive-status" role="status">Loading latest sermon…</p>
-      <div id="archive-player" hidden><h4 id="archive-playing"></h4><video id="archive-video" controls playsinline preload="none"></video></div>
+    <section id="calendar" class="guide-section">
+      <h2>Subscribe to the Church Calendar</h2>
+      {calendarLinks ? <>
+        <p>Add church events to your personal calendar. New events and schedule changes will sync automatically.</p>
+        <div class="calendar-options">
+          <a class="calendar-option" href={calendarLinks.google} target="_blank" rel="noopener noreferrer">
+            Add to Google Calendar <span aria-hidden="true">›</span>
+          </a>
+          <a class="calendar-option" href={calendarLinks.apple}>
+            Add to Apple Calendar <span aria-hidden="true">›</span>
+          </a>
+          <details class="calendar-help">
+            <summary class="calendar-option">Add to Outlook / other calendars <span aria-hidden="true">›</span></summary>
+            <div class="calendar-help-body">
+              <p>Copy the subscription link below. In <a href="https://outlook.live.com/calendar/" target="_blank" rel="noopener noreferrer">Outlook Calendar</a> (or your work or school Outlook calendar), choose Add calendar, then Subscribe from web, and paste the link.</p>
+              <p>If Google Calendar does not open the subscription, use a computer and choose Other calendars → From URL. On iPhone, you can also open Calendar → Calendars → Add Calendar → Add Subscription Calendar.</p>
+              <label for="subscription-url">Calendar subscription link</label>
+              <div class="calendar-copy">
+                <input id="subscription-url" type="url" value={calendarLinks.feed} readonly />
+                <button type="button" id="copy-calendar-url">Copy link</button>
+              </div>
+              <p id="calendar-copy-status" role="status"></p>
+            </div>
+          </details>
+        </div>
+        <p class="calendar-note">Calendar apps may take some time to refresh after a change.</p>
+      </> : <p>The calendar subscription is not available right now.</p>}
+    </section>
+    <section id="watch" class="guide-section" hidden>
+      <h2>Watch Live</h2>
+      <p role="status"><strong class="live-badge">Live now</strong></p>
+      <div id="sunday-live-player"></div>
     </section>
     {scriptures.some(passage => !passage.translation?.trim() || /^(csb|christian standard bible)$/i.test(passage.translation.trim())) && <footer class="scripture-credit"><small>Scripture quotations marked CSB are from the Christian Standard Bible®, copyright © 2017 by Holman Bible Publishers. Used by permission.</small></footer>}
     <p id="install-link" hidden><button type="button" data-install>Add to Home Screen</button></p>
@@ -237,38 +275,27 @@ const scriptures = (sunday.scriptures ?? []) as { reference: string; text: strin
     <p id="install-steps"></p>
     <form method="dialog"><button autofocus>Close</button></form>
   </dialog>
-  <nav aria-label="Sunday app"><a href="#message">Message</a><a href="#scripture">Scripture</a><a href="#bulletin">Bulletin</a><a href="#events">Events</a><a href="#give">Give</a><a href="#watch"><span id="watch-nav-label">Watch</span></a></nav>
+  <nav aria-label="Sunday app"><a href="#message">Message</a><a href="#scripture">Scripture</a><a href="#bulletin">Bulletin</a><a href="#events">Events</a><a href="#give">Give</a><a href="#calendar">Calendar</a><a href="#watch" id="watch-nav" hidden>Live</a></nav>
 </body>
 </html>
 <script>
-  const archiveStatus = document.getElementById('archive-status')!;
-  const archivePlayer = document.getElementById('archive-player')!;
-  const archiveVideo = document.querySelector<HTMLVideoElement>('#archive-video')!;
-  const archivePlaying = document.getElementById('archive-playing')!;
-  let archiveKey = '';
-  function renderArchive(value: unknown) {
-    const items = Array.isArray(value) ? value.filter(s => s && typeof s.date === 'string' && typeof s.url === 'string' && s.url.startsWith('https://live.irvingcollege.church/sermons/')) : [];
-    const sermon = items.sort((a, b) => b.date.localeCompare(a.date))[0];
-    if (!sermon) {
-      if (!archiveKey) archiveStatus.textContent = 'No recording available right now.';
-      return;
-    }
-    const key = JSON.stringify(sermon);
-    if (key === archiveKey) return;
-    archiveKey = key;
-    const date = new Date(sermon.date + 'T12:00:00Z');
-    const label = Number.isNaN(date.getTime()) ? sermon.date : date.toLocaleDateString('en-US', {month:'long', day:'numeric', year:'numeric', timeZone:'UTC'});
-    const title = typeof sermon.title === 'string' && sermon.title.trim() ? sermon.title : label;
-    archivePlaying.textContent = title.includes(label) ? title : title + ' · ' + label;
-    if (archiveVideo.getAttribute('src') !== sermon.url) archiveVideo.src = sermon.url;
-    archivePlayer.hidden = false;
-    archiveStatus.textContent = '';
+  const calendarUrl = document.querySelector<HTMLInputElement>('#subscription-url');
+  const copyButton = document.getElementById('copy-calendar-url');
+  const copyStatus = document.getElementById('calendar-copy-status');
+  if (calendarUrl && copyButton && copyStatus) {
+    copyButton.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(calendarUrl.value);
+        copyStatus.textContent = 'Calendar link copied.';
+      } catch {
+        calendarUrl.focus();
+        calendarUrl.select();
+        copyStatus.textContent = 'Select and copy the calendar link manually.';
+      }
+    });
   }
-  archiveVideo.addEventListener('error', () => {
-    archiveStatus.textContent = 'This recording couldn’t play. Please try again shortly.';
-  });
-  const watchLabel = document.getElementById('watch-nav-label');
-  const live = document.getElementById('sunday-live');
+  const watchNav = document.getElementById('watch-nav');
+  const live = document.getElementById('watch');
   const player = document.getElementById('sunday-live-player');
   if (live && player) {
     let checking = false;
@@ -278,8 +305,7 @@ const scriptures = (sunday.scriptures ?? []) as { reference: string; text: strin
       try {
         const response = await fetch('/.netlify/functions/worship-feed', { cache: 'no-store' });
         if (!response.ok) throw new Error('Feed unavailable');
-        const { online, sermons } = await response.json();
-        renderArchive(sermons);
+        const { online } = await response.json();
         if (online === true && live.hidden) {
           const frame = document.createElement('iframe');
           frame.src = 'https://live.irvingcollege.church/embed/video?autoplay=off';
@@ -289,15 +315,14 @@ const scriptures = (sunday.scriptures ?? []) as { reference: string; text: strin
           frame.allowFullscreen = true;
           player.replaceChildren(frame);
           live.hidden = false;
-          if (watchLabel) watchLabel.textContent = "● Live";
+          if (watchNav) watchNav.hidden = false;
         } else if (online === false && !live.hidden) {
           live.hidden = true;
-          if (watchLabel) watchLabel.textContent = "Watch";
+          if (watchNav) watchNav.hidden = true;
           player.replaceChildren();
         }
       } catch {
         // Keep any playing stream visible during a temporary connection failure.
-        if (!archiveKey) archiveStatus.textContent = 'Latest sermon temporarily unavailable. Please try again shortly.';
       } finally {
         checking = false;
       }
@@ -622,13 +647,28 @@ const scriptures = (sunday.scriptures ?? []) as { reference: string; text: strin
   .announcement p { margin: .35rem 0; }
   .action { display:inline-flex; align-items:center; min-height:44px; }
   #sunday-live-player :global(iframe) { display:block; width:100%; aspect-ratio:16/9; border:0; border-radius:8px; background:#101010; }
-  #archive-video { display:block; width:100%; aspect-ratio:16/9; background:#101010; border-radius:8px; }
+  .calendar-options { display:grid; gap:10px; margin:1.2rem 0; }
+  .calendar-option {
+    display:flex; align-items:center; justify-content:space-between; gap:12px;
+    box-sizing:border-box; min-height:52px; padding:12px 16px; border:1px solid #35475a;
+    border-radius:9px; background:#122334; color:#41cfc1; font:inherit; font-weight:700;
+    text-decoration:none; cursor:pointer;
+  }
+  .calendar-option:hover { background:#193449; border-color:#41cfc1; }
+  .calendar-option span { font-size:1.5rem; line-height:1; }
+  .calendar-help[open] .calendar-option span { transform:rotate(90deg); }
+  .calendar-help-body { padding:4px 12px 8px; }
+  .calendar-help-body label { display:block; font-weight:650; margin:.75rem 0 .4rem; }
+  .calendar-copy { display:flex; flex-wrap:wrap; gap:8px; }
+  .calendar-copy input { flex:1 1 160px; box-sizing:border-box; min-width:0; max-width:100%; min-height:44px; padding:8px 10px; border:1px solid #35475a; border-radius:7px; background:#0b1322; color:#f7fafc; font:inherit; }
+  .calendar-copy button { min-height:44px; padding:8px 14px; border:0; border-radius:7px; background:#41cfc1; color:#101010; font:inherit; font-weight:700; cursor:pointer; }
+  #calendar-copy-status { min-height:1.6em; margin:.25rem 0 0; }
+  .calendar-note { font-size:.9rem; color:#cbd5e1; }
   .giving-links { display:flex; align-items:center; gap:clamp(12px,5vw,32px); }
   .giving-links a { display:flex; align-items:center; min-width:0; min-height:44px; padding:6px 0; }
   .giving-links img { display:block; max-width:100%; height:auto; }
   .live-badge { display:inline-block; border-radius:999px; color:#fff; background:#b42318; padding:.25rem .7rem; }
   .live-badge::before { content:'● '; }
-  #archive-playing { margin:.5rem 0; }
   .bulletin-text { white-space:pre-line; }
   summary { cursor:pointer; color:#f7fafc; font-weight:700; padding:.65rem 0; }
   #event-list :global(ul) { list-style:none; padding:0; margin:0; }
@@ -646,6 +686,8 @@ const scriptures = (sunday.scriptures ?? []) as { reference: string; text: strin
     padding:0 clamp(6px,2vw,21px); font-weight:650; font-size:clamp(.72rem,2.8vw,.9rem); text-decoration:none;
   }
   nav a { -webkit-tap-highlight-color:transparent; }
+  nav a[hidden] { display:none; }
+  nav:has(#watch-nav:not([hidden])) a { padding-inline:clamp(3px,1vw,16px); }
   nav a:hover, nav a:active, nav a:focus-visible { background:transparent; color:#101010; }
   nav a:focus-visible { outline:2px solid #101010; outline-offset:-4px; }
   .scripture-credit { border-top:1px solid #35475a; padding:14px 0 22px; color:#cbd5e1; }
